@@ -587,7 +587,7 @@ object Arm64Toolchain {
             summary = "Prebuilt proot-aarch64 + official Ubuntu Base arm64 tarball.",
             scriptAsset = "scripts/00-bootstrap-ubuntu-arm64.sh",
             sizeEstimate = "~110 MB unpacked",
-            launchCommand = "\$HOME/.forgedroid/bin/ubuntu-shell"
+            launchCommand = "~/.forgedroid/bin/ubuntu-shell"
         ),
         Arm64Tool(
             id = "node-arm64",
