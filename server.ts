@@ -194,6 +194,56 @@ app.post('/api/tools/:id/install', (req: Request, res: Response) => {
   });
 });
 
+// --- Antigravity Linked Tools (MCP) & OpenAI-Compatible Wrapper (agy-compat) ---
+app.get('/api/antigravity/links', (_req: Request, res: Response) => {
+  try {
+    res.json(getLinkedToolsStatus());
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to check linked tools.' });
+  }
+});
+
+app.post('/api/antigravity/link-tools', (_req: Request, res: Response) => {
+  try {
+    res.json(linkAllToolsToAntigravity());
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to link tools to Antigravity.' });
+  }
+});
+
+app.get('/api/antigravity/compat/status', (_req: Request, res: Response) => {
+  try {
+    res.json(getCompatStatus());
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to read compat wrapper status.' });
+  }
+});
+
+app.post('/api/antigravity/compat/configure', async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const status = await configureCompatWrapper({
+      enabled: Boolean(body.enabled),
+      baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : undefined,
+      apiKey: typeof body.apiKey === 'string' ? body.apiKey : undefined,
+      model: typeof body.model === 'string' ? body.model : undefined,
+      label: typeof body.label === 'string' ? body.label : undefined,
+    });
+    res.json(status);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to configure compat wrapper.' });
+  }
+});
+
+app.post('/api/antigravity/compat/install-cli', (_req: Request, res: Response) => {
+  try {
+    const cliPath = installCompatCliWrapper();
+    res.json({ path: cliPath, status: getCompatStatus() });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to install agy-compat CLI.' });
+  }
+});
+
 // --- Antigravity CLI Google Sign-In & Auth Management ---
 app.get('/api/antigravity/status', async (_req: Request, res: Response) => {
   try {
@@ -261,56 +311,6 @@ app.post('/api/antigravity/prompt', (req: Request, res: Response) => {
   req.on('close', () => {
     cancel();
   });
-});
-
-// --- Antigravity Linked Tools (MCP) & OpenAI-Compatible Wrapper (agy-compat) ---
-app.get('/api/antigravity/links', (_req: Request, res: Response) => {
-  try {
-    res.json(getLinkedToolsStatus());
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to check linked tools.' });
-  }
-});
-
-app.post('/api/antigravity/link-tools', (_req: Request, res: Response) => {
-  try {
-    res.json(linkAllToolsToAntigravity());
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to link tools to Antigravity.' });
-  }
-});
-
-app.get('/api/antigravity/compat/status', (_req: Request, res: Response) => {
-  try {
-    res.json(getCompatStatus());
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to read compat wrapper status.' });
-  }
-});
-
-app.post('/api/antigravity/compat/configure', async (req: Request, res: Response) => {
-  try {
-    const body = req.body || {};
-    const status = await configureCompatWrapper({
-      enabled: Boolean(body.enabled),
-      baseUrl: typeof body.baseUrl === 'string' ? body.baseUrl : undefined,
-      apiKey: typeof body.apiKey === 'string' ? body.apiKey : undefined,
-      model: typeof body.model === 'string' ? body.model : undefined,
-      label: typeof body.label === 'string' ? body.label : undefined,
-    });
-    res.json(status);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to configure compat wrapper.' });
-  }
-});
-
-app.post('/api/antigravity/compat/install-cli', (_req: Request, res: Response) => {
-  try {
-    const cliPath = installCompatCliWrapper();
-    res.json({ path: cliPath, status: getCompatStatus() });
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to install agy-compat CLI.' });
-  }
 });
 
 // --- Tool Quick Actions (Craft Anything, REA, Camofox) ---

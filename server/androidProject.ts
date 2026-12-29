@@ -1096,7 +1096,7 @@ const GITHUB_WORKFLOW_APK = `name: Build ForgeDroid ARM64 APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   build-arm64-apk:
@@ -1107,11 +1107,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Ensure Android SDK 35 & Build Tools
+        run: |
+          yes | "\$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "\$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          chmod +x app/src/main/assets/scripts/*.sh || true
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
       - name: Build arm64-v8a Debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
       - name: Upload ForgeDroid ARM64 APK
         uses: actions/upload-artifact@v4
         with:
