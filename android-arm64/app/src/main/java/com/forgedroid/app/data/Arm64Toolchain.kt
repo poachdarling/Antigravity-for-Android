@@ -15,10 +15,10 @@ object Arm64Toolchain {
         Arm64Tool(
             id = "ubuntu-arm64",
             name = "Ubuntu 24.04 Base (ARM64)",
-            summary = "Prebuilt proot-aarch64 + official Ubuntu Base arm64 tarball.",
+            summary = "Native Kotlin downloader for proot-aarch64 + Ubuntu Base arm64 tarball.",
             scriptAsset = "scripts/00-bootstrap-ubuntu-arm64.sh",
-            sizeEstimate = "~110 MB unpacked",
-            launchCommand = "~/.forgedroid/bin/ubuntu-shell"
+            sizeEstimate = "~29 MB dl / ~110 MB unpacked",
+            launchCommand = "uname -a && cat /etc/os-release"
         ),
         Arm64Tool(
             id = "node-arm64",
@@ -47,10 +47,18 @@ object Arm64Toolchain {
         Arm64Tool(
             id = "rea",
             name = "REA (Reverse Engineer Anything)",
-            summary = "Pure JS rea-agents via npx (--ignore-scripts).",
+            summary = "Pure JS rea-agents via npm (--ignore-scripts).",
             scriptAsset = "scripts/04-install-rea-arm64.sh",
             sizeEstimate = "~12 MB package",
             launchCommand = "rea-agents --help"
+        ),
+        Arm64Tool(
+            id = "link-mcp",
+            name = "Link Tools & agy-compat",
+            summary = "Binds Craft Anything, REA, Camofox & OpenAI wrapper into agy via MCP.",
+            scriptAsset = "scripts/06-link-tools-mcp-arm64.sh",
+            sizeEstimate = "< 1 MB scripts",
+            launchCommand = "agy-compat"
         ),
         Arm64Tool(
             id = "camofox",

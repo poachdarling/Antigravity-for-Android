@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, FileText, Folder, Save, X, MessageSquarePlus } from 'lucide-react';
+import { ArrowLeft, FileText, Folder, Save, X, Terminal } from 'lucide-react';
 import type { WorkspaceFileEntry } from '../types';
 
 interface FilesDrawerProps {
   open: boolean;
   onClose: () => void;
-  onInsertIntoAgent: (text: string) => void;
+  onRunInTerminal: (cmd: string) => void;
 }
 
-export const FilesDrawer: React.FC<FilesDrawerProps> = ({ open, onClose, onInsertIntoAgent }) => {
+export const FilesDrawer: React.FC<FilesDrawerProps> = ({ open, onClose, onRunInTerminal }) => {
   const [cwd, setCwd] = useState('.');
   const [entries, setEntries] = useState<WorkspaceFileEntry[]>([]);
   const [activeFile, setActiveFile] = useState<{ path: string; content: string; truncated: boolean } | null>(null);
@@ -138,13 +138,14 @@ export const FilesDrawer: React.FC<FilesDrawerProps> = ({ open, onClose, onInser
               <button
                 type="button"
                 onClick={() => {
-                  onInsertIntoAgent(`Inspect ${activeFile.path}`);
+                  const quoted = `'${activeFile.path.replace(/'/g, "'\\''")}'`;
+                  onRunInTerminal(`ls -la ${quoted} && echo "---" && head -n 40 ${quoted}`);
                   onClose();
                 }}
-                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#232A36] bg-[#090B0E] px-3 text-xs font-medium text-[#22D3EE]"
+                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#232A36] bg-[#090B0E] px-3 text-xs font-medium text-[#22D3EE] whitespace-nowrap hover:border-[#22D3EE]/50"
               >
-                <MessageSquarePlus className="h-3.5 w-3.5" />
-                <span>Reference in Agent</span>
+                <Terminal className="h-3.5 w-3.5" />
+                <span>Inspect in Terminal</span>
               </button>
               <button
                 type="button"

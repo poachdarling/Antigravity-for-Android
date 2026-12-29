@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Download, FolderOpen, Settings2, TerminalSquare, Wrench, WifiOff } from 'lucide-react';
-import type { ChatMessage, NavTab, ProviderProfile } from './types';
+import { useEffect, useState } from 'react';
+import { Download, FolderOpen, Settings2, Smartphone, TerminalSquare, Wrench, WifiOff } from 'lucide-react';
+import type { NavTab, ProviderProfile } from './types';
 import { DEFAULT_PROFILES } from './utils/agentTools';
-import { useOnlineStatus } from './hooks/usePWAInstall';
-import { AgentView } from './components/AgentView';
+import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { TerminalView } from './components/TerminalView';
 import { ToolsView } from './components/ToolsView';
 import { SettingsExportView } from './components/SettingsExportView';
@@ -11,7 +10,6 @@ import { FilesDrawer } from './components/FilesDrawer';
 
 const PROFILES_STORAGE_KEY = 'forgedroid.profiles.v1';
 const ACTIVE_PROFILE_KEY = 'forgedroid.activeProfile.v1';
-const SPLIT_PCT_KEY = 'forgedroid.splitPct.v1';
 
 function loadProfiles(): ProviderProfile[] {
   try {
@@ -24,18 +22,8 @@ function loadProfiles(): ProviderProfile[] {
   }
 }
 
-function loadSplitPct(): number {
-  try {
-    const n = Number(localStorage.getItem(SPLIT_PCT_KEY));
-    if (Number.isFinite(n) && n >= 24 && n <= 76) return n;
-  } catch {
-    // Storage unavailable
-  }
-  return 50;
-}
-
 export default function App() {
-  const [tab, setTab] = useState<NavTab>('agent');
+  const [tab, setTab] = useState<NavTab>('terminal');
   const [profiles, setProfiles] = useState<ProviderProfile[]>(loadProfiles);
   const [activeProfileId, setActiveProfileId] = useState<string>(() => {
     const saved = localStorage.getItem(ACTIVE_PROFILE_KEY);
@@ -45,27 +33,12 @@ export default function App() {
 
   // BYOK API key stays strictly in React session memory (never persisted to localStorage)
   const [apiKey, setApiKey] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingCmd, setPendingCmd] = useState<{ id: number; cmd: string } | null>(null);
   const [focusScript, setFocusScript] = useState<string | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
-  const [insertSnippet, setInsertSnippet] = useState<{ id: number; text: string } | null>(null);
-  const [splitPct, setSplitPct] = useState<number>(loadSplitPct);
-  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
-  const [terminalMaximized, setTerminalMaximized] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
-  );
-  const splitContainerRef = useRef<HTMLDivElement | null>(null);
-  const isOnline = useOnlineStatus();
 
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const onChange = (ev: MediaQueryListEvent) => setIsDesktop(ev.matches);
-    setIsDesktop(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const isOnline = useOnlineStatus();
+  const { isInstallable, isInstalled, install } = usePWAInstall();
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];
 
@@ -78,26 +51,12 @@ export default function App() {
     }
   }, [profiles, activeProfileId]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(SPLIT_PCT_KEY, String(Math.round(splitPct)));
-    } catch {
-      // Storage unavailable
-    }
-  }, [splitPct]);
-
   const handleSaveProfile = (profile: ProviderProfile) => {
     setProfiles((prev) => {
       const exists = prev.some((p) => p.id === profile.id);
       if (exists) return prev.map((p) => (p.id === profile.id ? profile : p));
       return [...prev, profile];
     });
-  };
-
-  const handleUpdateActiveProfile = (patch: Partial<ProviderProfile>) => {
-    setProfiles((prev) =>
-      prev.map((p) => (p.id === activeProfileId ? { ...p, ...patch } : p))
-    );
   };
 
   const handleDeleteProfile = (id: string) => {
@@ -111,11 +70,7 @@ export default function App() {
 
   const launchInTerminal = (cmd: string) => {
     setPendingCmd({ id: Date.now(), cmd });
-    if (window.innerWidth < 1024) {
-      setTab('terminal');
-    } else if (tab !== 'agent' && tab !== 'terminal') {
-      setTab('agent');
-    }
+    setTab('terminal');
   };
 
   const inspectArm64Script = (scriptName: string) => {
@@ -123,35 +78,11 @@ export default function App() {
     setTab('settings');
   };
 
-  const handleSplitPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (terminalMaximized) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDraggingSplit(true);
-  };
-
-  const handleSplitPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingSplit || !splitContainerRef.current) return;
-    const rect = splitContainerRef.current.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = ((e.clientX - rect.left) / rect.width) * 100;
-    setSplitPct(Math.max(24, Math.min(76, pct)));
-  };
-
-  const handleSplitPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    setIsDraggingSplit(false);
-  };
-
-  const navItems: { id: NavTab; label: string; icon: typeof Bot }[] = [
-    { id: 'agent', label: 'Agent', icon: Bot },
+  const navItems: { id: NavTab; label: string; icon: typeof TerminalSquare }[] = [
     { id: 'terminal', label: 'Terminal', icon: TerminalSquare },
     { id: 'tools', label: 'Tools', icon: Wrench },
     { id: 'settings', label: 'Export', icon: Settings2 },
   ];
-
-  const showSplitCockpit = tab === 'agent' || tab === 'terminal';
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#090B0E] text-[#F2F4F8]">
@@ -159,13 +90,13 @@ export default function App() {
       <header className="pt-safe flex h-12 shrink-0 items-center justify-between gap-4 border-b border-[#232A36] bg-[#0D1015] px-4">
         <button
           type="button"
-          onClick={() => setTab('agent')}
+          onClick={() => setTab('terminal')}
           className="font-display text-lg font-bold tracking-tight text-[#F2F4F8] whitespace-nowrap shrink-0"
         >
           ForgeDroid
         </button>
 
-        <nav className="hidden items-center gap-6 text-sm font-medium text-[#98A2B3] md:flex">
+        <nav className="hidden items-center gap-7 text-sm font-medium text-[#98A2B3] md:flex">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -189,102 +120,49 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href="/api/android/export.zip"
-            download="ForgeDroid-ARM64-Android.zip"
-            className="flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 text-xs font-semibold text-[#090B0E] whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>ARM64 APK Zip</span>
-          </a>
+          {!isInstalled && isInstallable ? (
+            <button
+              type="button"
+              onClick={() => void install()}
+              className="flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#22D3EE] px-3 text-xs font-semibold text-[#090B0E] whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>Install App</span>
+            </button>
+          ) : (
+            <a
+              href="/api/android/export.zip"
+              download="ForgeDroid-ARM64-Android.zip"
+              className="flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#F59E0B] px-3 text-xs font-semibold text-[#090B0E] whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>ARM64 Zip</span>
+            </a>
+          )}
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Content Area — Terminal stays mounted so shells/agy never disconnect on tab switch */}
       <main className="relative min-h-0 flex-1 overflow-hidden">
-        {showSplitCockpit ? (
-          <div
-            ref={splitContainerRef}
-            className={`flex h-full min-h-0 flex-col lg:flex-row ${isDraggingSplit ? 'select-none' : ''}`}
-          >
-            {/* Agent Pane */}
-            <div
-              style={isDesktop && !terminalMaximized ? { flexBasis: `${splitPct}%` } : undefined}
-              className={`min-h-0 min-w-0 flex-col ${
-                terminalMaximized
-                  ? 'hidden'
-                  : tab === 'agent'
-                  ? 'flex flex-1 lg:flex-none'
-                  : 'hidden lg:flex lg:flex-none'
-              }`}
-            >
-              <AgentView
-                profiles={profiles}
-                activeProfileId={activeProfileId}
-                onSelectProfile={setActiveProfileId}
-                apiKey={apiKey}
-                onApiKeyChange={setApiKey}
-                onUpdateActiveProfile={handleUpdateActiveProfile}
-                messages={messages}
-                setMessages={setMessages}
-                onRunInTerminal={launchInTerminal}
-                onOpenSettings={() => setTab('settings')}
-                insertSnippet={insertSnippet}
-                onSnippetConsumed={() => setInsertSnippet(null)}
-              />
-            </div>
+        <div className={tab === 'terminal' ? 'h-full w-full' : 'hidden'}>
+          <TerminalView
+            pendingCommand={pendingCmd}
+            onPendingConsumed={() => setPendingCmd(null)}
+            onOpenFiles={() => setFilesOpen(true)}
+            visible={tab === 'terminal'}
+          />
+        </div>
 
-            {/* Draggable Desktop Split Divider */}
-            {!terminalMaximized && (
-              <div
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize Agent and Terminal panes"
-                title="Drag to shrink or widen terminal (double-click to reset 50/50)"
-                onPointerDown={handleSplitPointerDown}
-                onPointerMove={handleSplitPointerMove}
-                onPointerUp={handleSplitPointerUp}
-                onPointerCancel={handleSplitPointerUp}
-                onDoubleClick={() => setSplitPct(50)}
-                className={`group hidden w-2 shrink-0 cursor-col-resize items-center justify-center border-x border-[#232A36] transition-colors lg:flex ${
-                  isDraggingSplit ? 'bg-[#22D3EE]/20' : 'bg-[#0D1015] hover:bg-[#171C25]'
-                }`}
-              >
-                <div
-                  className={`h-10 w-0.5 rounded-full transition-colors ${
-                    isDraggingSplit ? 'bg-[#22D3EE]' : 'bg-[#323C4D] group-hover:bg-[#22D3EE]'
-                  }`}
-                />
-              </div>
-            )}
-
-            {/* Live Terminal Pane */}
-            <div
-              className={`min-h-0 min-w-0 flex-1 flex-col ${
-                terminalMaximized
-                  ? 'flex h-full'
-                  : tab === 'terminal'
-                  ? 'flex h-full'
-                  : 'hidden lg:flex'
-              }`}
-            >
-              <TerminalView
-                pendingCommand={pendingCmd}
-                onPendingConsumed={() => setPendingCmd(null)}
-                onOpenFiles={() => setFilesOpen(true)}
-                maximized={terminalMaximized}
-                onToggleMaximize={() => setTerminalMaximized((v) => !v)}
-              />
-            </div>
-          </div>
-        ) : tab === 'tools' ? (
+        {tab === 'tools' && (
           <ToolsView
             onLaunchInTerminal={launchInTerminal}
             onInspectScript={inspectArm64Script}
             activeProfile={activeProfile}
             activeApiKey={apiKey}
           />
-        ) : (
+        )}
+
+        {tab === 'settings' && (
           <SettingsExportView
             profiles={profiles}
             activeProfileId={activeProfileId}
@@ -295,6 +173,7 @@ export default function App() {
             onApiKeyChange={setApiKey}
             focusScript={focusScript}
             onFocusScriptConsumed={() => setFocusScript(null)}
+            onLaunchInTerminal={launchInTerminal}
           />
         )}
       </main>
@@ -307,10 +186,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Android-Style Bottom Navigation Bar */}
+      {/* Clean 3-Tab Mobile Navigation Bar */}
       <nav
         aria-label="Primary mobile navigation"
-        className="pb-safe grid h-[58px] shrink-0 grid-cols-4 border-t border-[#232A36] bg-[#12161D] md:hidden"
+        className="pb-safe grid h-[58px] shrink-0 grid-cols-3 border-t border-[#232A36] bg-[#12161D] md:hidden"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -325,7 +204,7 @@ export default function App() {
               }`}
             >
               <Icon className="h-5 w-5" />
-              <span className="text-[10.5px] font-medium whitespace-nowrap">{item.label}</span>
+              <span className="text-[11px] font-medium whitespace-nowrap">{item.label}</span>
             </button>
           );
         })}
@@ -335,10 +214,7 @@ export default function App() {
       <FilesDrawer
         open={filesOpen}
         onClose={() => setFilesOpen(false)}
-        onInsertIntoAgent={(text) => {
-          setInsertSnippet({ id: Date.now(), text });
-          setTab('agent');
-        }}
+        onRunInTerminal={launchInTerminal}
       />
     </div>
   );

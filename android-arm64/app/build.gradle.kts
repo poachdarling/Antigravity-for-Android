@@ -11,9 +11,12 @@ android {
     defaultConfig {
         applicationId = "com.forgedroid.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // targetSdk 28 allows PRoot & downloaded ARM64 binaries inside filesDir to exec cleanly on Android 10-15
+        // (compileSdk stays 35 for modern Jetpack Compose & Material 3).
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk = 28
+        versionCode = 2
+        versionName = "1.1.0"
 
         // Strictly ARM64 devices — lean APK with zero x86/armeabi bloat
         ndk {

@@ -586,12 +586,38 @@ app.get('/api/android/export.zip', (_req: Request, res: Response) => {
   });
   archive.pipe(res);
 
-  for (const file of getAndroidProjectFiles()) {
-    const isScript = file.path.endsWith('.sh');
-    archive.append(file.content, {
-      name: `ForgeDroid-ARM64/${file.path}`,
-      mode: isScript ? 0o755 : 0o644,
-    });
+  const liveDir = path.resolve(process.cwd(), 'android-arm64');
+  if (fs.existsSync(liveDir)) {
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'build' || entry.name === '.gradle') continue;
+          walk(full);
+        } else if (entry.isFile()) {
+          const rel = path.relative(liveDir, full).replace(/\\/g, '/');
+          const isScript = rel.endsWith('.sh') || rel.endsWith('.mjs');
+          archive.append(fs.readFileSync(full), {
+            name: `ForgeDroid-ARM64/${rel}`,
+            mode: isScript ? 0o755 : 0o644,
+          });
+        }
+      }
+    };
+    walk(liveDir);
+    const workflowFile = path.resolve(process.cwd(), '.github', 'workflows', 'build-apk.yml');
+    if (fs.existsSync(workflowFile)) {
+      const wf = fs.readFileSync(workflowFile, 'utf8').replace(/\s*defaults:\n\s*run:\n\s*working-directory:\s*android-arm64\n/, '\n').replace(/path:\s*android-arm64\//, 'path: ');
+      archive.append(wf, { name: 'ForgeDroid-ARM64/.github/workflows/build-apk.yml', mode: 0o644 });
+    }
+  } else {
+    for (const file of getAndroidProjectFiles()) {
+      const isScript = file.path.endsWith('.sh');
+      archive.append(file.content, {
+        name: `ForgeDroid-ARM64/${file.path}`,
+        mode: isScript ? 0o755 : 0o644,
+      });
+    }
   }
 
   void archive.finalize();

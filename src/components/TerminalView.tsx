@@ -13,8 +13,6 @@ import {
   FolderOpen,
   CornerDownLeft,
   Keyboard,
-  Maximize2,
-  Minimize2,
   Minus,
 } from 'lucide-react';
 
@@ -23,8 +21,7 @@ interface TerminalViewProps {
   onPendingConsumed?: () => void;
   onOpenFiles?: () => void;
   compact?: boolean;
-  maximized?: boolean;
-  onToggleMaximize?: () => void;
+  visible?: boolean;
 }
 
 interface TabState {
@@ -88,8 +85,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
   onPendingConsumed,
   onOpenFiles,
   compact = false,
-  maximized = false,
-  onToggleMaximize,
+  visible = true,
 }) => {
   const [tabs, setTabs] = useState<TabState[]>([
     { id: createTabId(1), title: 'Ubuntu 1', connected: false, exited: false },
@@ -295,13 +291,16 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontSize]);
 
-  // Refit whenever maximized toggles or quick line bar opens/closes
+  // Refit whenever terminal tab becomes visible again or quick line bar toggles
   useEffect(() => {
-    if (!activeIdRef.current) return;
-    const id = requestAnimationFrame(() => refitTab(activeIdRef.current));
+    if (!visible || !activeIdRef.current) return;
+    const id = requestAnimationFrame(() => {
+      refitTab(activeIdRef.current);
+      xtermMapRef.current.get(activeIdRef.current)?.term.focus();
+    });
     return () => cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maximized, showLineBar]);
+  }, [visible, showLineBar]);
 
   // Mount active xterm instance inside container & keep sized cleanly via rAF-debounced ResizeObserver
   useEffect(() => {
@@ -592,21 +591,6 @@ export const TerminalView: React.FC<TerminalViewProps> = ({
           >
             <RotateCw className="h-3.5 w-3.5" />
           </button>
-          {onToggleMaximize && (
-            <button
-              type="button"
-              onClick={onToggleMaximize}
-              title={maximized ? 'Restore Split View' : 'Maximize Terminal'}
-              aria-label={maximized ? 'Restore Split View' : 'Maximize Terminal'}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors ${
-                maximized
-                  ? 'bg-[#22D3EE]/15 text-[#22D3EE]'
-                  : 'text-[#98A2B3] hover:bg-[#12161D] hover:text-[#22D3EE]'
-              }`}
-            >
-              {maximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            </button>
-          )}
         </div>
       </div>
 

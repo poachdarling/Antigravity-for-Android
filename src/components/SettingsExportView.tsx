@@ -4,8 +4,10 @@ import {
   Copy,
   Download,
   FileCode2,
+  PlugZap,
   Plus,
   Smartphone,
+  Terminal,
   Trash2,
   Wifi,
 } from 'lucide-react';
@@ -23,6 +25,7 @@ interface SettingsExportViewProps {
   onApiKeyChange: (key: string) => void;
   focusScript?: string | null;
   onFocusScriptConsumed?: () => void;
+  onLaunchInTerminal?: (cmd: string) => void;
 }
 
 export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
@@ -35,6 +38,7 @@ export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
   onApiKeyChange,
   focusScript,
   onFocusScriptConsumed,
+  onLaunchInTerminal,
 }) => {
   const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];
   const [draft, setDraft] = useState<ProviderProfile>(activeProfile);
@@ -46,6 +50,7 @@ export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
   const [selectedFilePath, setSelectedFilePath] = useState<string>('app/build.gradle.kts');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [compatBusy, setCompatBusy] = useState(false);
 
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -128,6 +133,42 @@ export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
     }
   };
 
+  const handleApplyToCompat = async (launchAfter: boolean) => {
+    setCompatBusy(true);
+    setTestState({ busy: false, msg: '' });
+    try {
+      onSaveProfile(draft);
+      const resp = await fetch('/api/antigravity/compat/configure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: true,
+          baseUrl: draft.baseUrl,
+          apiKey: apiKey.trim() || undefined,
+          model: draft.model,
+          label: draft.label,
+        }),
+      });
+      const data = (await resp.json()) as { listenUrl?: string; error?: string };
+      if (!resp.ok) {
+        setTestState({ busy: false, ok: false, msg: data.error || `HTTP ${resp.status}` });
+        return;
+      }
+      setTestState({
+        busy: false,
+        ok: true,
+        msg: `Active in agy-compat (${data.listenUrl || '127.0.0.1:4410'})`,
+      });
+      if (launchAfter) {
+        onLaunchInTerminal?.('agy-compat');
+      }
+    } catch (err) {
+      setTestState({ busy: false, ok: false, msg: err instanceof Error ? err.message : 'Failed to enable agy-compat.' });
+    } finally {
+      setCompatBusy(false);
+    }
+  };
+
   const selectedFile = exportFiles.find((f) => f.path === selectedFilePath) || exportFiles[0];
 
   const handleCopyFile = async () => {
@@ -152,7 +193,7 @@ export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
                 Provider &amp; Model Settings
               </h2>
               <p className="mt-1 text-sm text-[#98A2B3]">
-                Custom OpenAI-compatible endpoints only. API keys stay in session memory and are never logged.
+                Custom OpenAI-compatible endpoints powering <span className="font-mono text-[#F59E0B]">agy-compat</span> in the terminal. API keys stay strictly in session memory.
               </p>
             </div>
             <button
@@ -320,6 +361,26 @@ export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
                   <Wifi className="h-3.5 w-3.5" />
                   <span>{testState.busy ? 'Testing…' : 'Test Connection'}</span>
                 </button>
+                <button
+                  type="button"
+                  disabled={compatBusy}
+                  onClick={() => void handleApplyToCompat(false)}
+                  className="flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#F59E0B]/45 bg-[#F59E0B]/10 px-4 text-xs font-medium text-[#F59E0B] hover:bg-[#F59E0B]/20 disabled:opacity-40"
+                >
+                  <PlugZap className="h-3.5 w-3.5" />
+                  <span>{compatBusy ? 'Applying…' : 'Use in agy-compat'}</span>
+                </button>
+                {onLaunchInTerminal && (
+                  <button
+                    type="button"
+                    disabled={compatBusy}
+                    onClick={() => void handleApplyToCompat(true)}
+                    className="flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#22D3EE] px-4 text-xs font-semibold text-[#090B0E] hover:opacity-90 disabled:opacity-40"
+                  >
+                    <Terminal className="h-3.5 w-3.5" />
+                    <span>Launch agy-compat</span>
+                  </button>
+                )}
                 {testState.msg && (
                   <span className={`text-xs ${testState.ok ? 'text-emerald-400' : 'text-red-400'}`}>
                     {testState.msg}
@@ -356,7 +417,7 @@ export const SettingsExportView: React.FC<SettingsExportViewProps> = ({
                 Full Android ARM64 Project
               </h2>
               <p className="mt-1 text-sm text-[#98A2B3]">
-                Complete Kotlin + Jetpack Compose (`arm64-v8a`) project with rootless Ubuntu PRoot, Keystore BYOK vault, all 6 prebuilt ARM64 installer scripts, and a GitHub Actions APK build workflow.
+                Optional Kotlin + Jetpack Compose (<code className="font-mono text-[#22D3EE]">arm64-v8a</code>) export bundle with rootless Ubuntu PRoot, prebuilt ARM64 scripts, MCP tool linker, <span className="font-mono text-[#D1D5DB]">agy-compat</span>, and a GitHub Actions workflow.
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">

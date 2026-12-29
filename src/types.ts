@@ -1,4 +1,4 @@
-export type NavTab = 'agent' | 'terminal' | 'tools' | 'settings';
+export type NavTab = 'terminal' | 'tools' | 'settings';
 
 export interface ProviderProfile {
   id: string;

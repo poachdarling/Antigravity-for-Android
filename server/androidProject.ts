@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { getCompatWrapperScriptForExport } from './compatWrapper.ts';
 import { getMcpServerScriptForExport } from './mcpBridge.ts';
 
@@ -1191,21 +1193,25 @@ object AntigravityAuthHelper {
 `;
 
 export function getAndroidProjectFiles(): ExportFile[] {
-  return [
+  const base: ExportFile[] = [
     { path: 'settings.gradle.kts', language: 'kotlin', description: 'Gradle project definition & repositories', content: SETTINGS_GRADLE },
     { path: 'build.gradle.kts', language: 'kotlin', description: 'Top-level Android & Kotlin Compose plugins', content: ROOT_BUILD_GRADLE },
     { path: 'gradle.properties', language: 'properties', description: 'Gradle memory & AndroidX flags', content: GRADLE_PROPERTIES },
-    { path: 'app/build.gradle.kts', language: 'kotlin', description: 'arm64-v8a ABI lock, Compose BOM, Chrome Custom Tabs, OkHttp & Keystore Crypto', content: APP_BUILD_GRADLE },
-    { path: 'app/src/main/AndroidManifest.xml', language: 'xml', description: 'Permissions & Foreground Service declaration', content: ANDROID_MANIFEST },
+    { path: 'app/build.gradle.kts', language: 'kotlin', description: 'arm64-v8a ABI lock, targetSdk 28 for PRoot exec, Compose BOM & OkHttp', content: APP_BUILD_GRADLE },
+    { path: 'app/src/main/AndroidManifest.xml', language: 'xml', description: 'Launcher icons, permissions & Foreground Service declaration', content: ANDROID_MANIFEST },
     { path: 'app/src/main/res/values/strings.xml', language: 'xml', description: 'App title resource', content: STRINGS_XML },
     { path: 'app/src/main/res/values/themes.xml', language: 'xml', description: 'Obsidian edge-to-edge Android window theme', content: THEMES_XML },
+    { path: 'app/src/main/res/values/ic_launcher_background.xml', language: 'xml', description: 'Obsidian adaptive icon background color', content: '' },
+    { path: 'app/src/main/res/drawable/ic_launcher_foreground.xml', language: 'xml', description: 'ForgeDroid cyan/amber vector adaptive icon foreground', content: '' },
+    { path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', language: 'xml', description: 'Adaptive launcher icon definition', content: '' },
+    { path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', language: 'xml', description: 'Round adaptive launcher icon definition', content: '' },
     { path: 'app/src/main/java/com/forgedroid/app/theme/Theme.kt', language: 'kotlin', description: 'Material 3 Obsidian / Amber / Cyan color scheme', content: THEME_KT },
     { path: 'app/src/main/java/com/forgedroid/app/data/KeystoreStore.kt', language: 'kotlin', description: 'Hardware-backed EncryptedSharedPreferences BYOK vault', content: KEYSTORE_STORE_KT },
     { path: 'app/src/main/java/com/forgedroid/app/data/Arm64Toolchain.kt', language: 'kotlin', description: 'Prebuilt ARM64 toolchain catalog & launch metadata', content: ARM64_TOOLCHAIN_KT },
     { path: 'app/src/main/java/com/forgedroid/app/data/AntigravityAuthHelper.kt', language: 'kotlin', description: 'In-app Chrome Custom Tabs Google Sign-In helper for agy', content: ANTIGRAVITY_AUTH_KT },
     { path: 'app/src/main/java/com/forgedroid/app/data/OpenAIClient.kt', language: 'kotlin', description: 'Provider-agnostic OpenAI-compatible HTTP client', content: OPENAI_CLIENT_KT },
-    { path: 'app/src/main/java/com/forgedroid/app/service/UbuntuSessionService.kt', language: 'kotlin', description: 'Persistent Foreground Service running rootless Ubuntu ARM64', content: UBUNTU_SERVICE_KT },
-    { path: 'app/src/main/java/com/forgedroid/app/MainActivity.kt', language: 'kotlin', description: 'Full Jetpack Compose Agent, Terminal, Tools & Settings app', content: MAIN_ACTIVITY_KT },
+    { path: 'app/src/main/java/com/forgedroid/app/service/UbuntuSessionService.kt', language: 'kotlin', description: 'Native Kotlin Ubuntu 24.04 ARM64 downloader, tar extractor & PRoot service', content: UBUNTU_SERVICE_KT },
+    { path: 'app/src/main/java/com/forgedroid/app/MainActivity.kt', language: 'kotlin', description: 'Clean 3-tab Jetpack Compose Terminal, Tools & Settings cockpit', content: MAIN_ACTIVITY_KT },
     { path: 'app/src/main/assets/scripts/00-bootstrap-ubuntu-arm64.sh', language: 'bash', description: 'Prebuilt proot-aarch64 + Ubuntu 24.04 Base ARM64 bootstrap', content: SCRIPT_BOOTSTRAP_UBUNTU },
     { path: 'app/src/main/assets/scripts/01-install-node-arm64.sh', language: 'bash', description: 'Prebuilt Node.js v22 LTS linux-arm64 tarball installer', content: SCRIPT_NODE_ARM64 },
     { path: 'app/src/main/assets/scripts/02-install-antigravity-arm64.sh', language: 'bash', description: 'Antigravity CLI (agy) installer inside Ubuntu ARM64 PRoot', content: SCRIPT_ANTIGRAVITY_ARM64 },
@@ -1219,4 +1225,15 @@ export function getAndroidProjectFiles(): ExportFile[] {
     { path: '.github/workflows/build-apk.yml', language: 'yaml', description: 'One-click GitHub Actions workflow to compile arm64-v8a APK', content: GITHUB_WORKFLOW_APK },
     { path: 'README.md', language: 'markdown', description: 'APK build instructions & ARM64 PRoot overview', content: README_MD },
   ];
+
+  const liveRoot = path.resolve(process.cwd(), 'android-arm64');
+  return base
+    .map((entry) => {
+      const livePath = path.join(liveRoot, entry.path);
+      if (fs.existsSync(livePath) && fs.statSync(livePath).isFile()) {
+        return { ...entry, content: fs.readFileSync(livePath, 'utf8') };
+      }
+      return entry;
+    })
+    .filter((entry) => entry.content.length > 0);
 }
