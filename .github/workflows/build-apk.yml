@@ -27,6 +27,27 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           chmod +x app/src/main/assets/scripts/*.sh || true
 
+      - name: Fetch prebuilt Android ARM64 PRoot into jniLibs
+        run: |
+          set -euo pipefail
+          JNILIBS="app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$JNILIBS"
+          TMPD="$(mktemp -d)"
+          PROOT_ZIP="$TMPD/proot-aarch64.zip"
+          PINNED_URL="https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
+          if ! curl -fsSL --retry 3 "$PINNED_URL" -o "$PROOT_ZIP"; then
+            echo "Pinned PRoot release unavailable, resolving latest..."
+            LATEST_URL="$(curl -fsSL https://api.github.com/repos/ahmed-alnassif/proot/releases/latest \
+              | python3 -c "import sys,json; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if a['name']=='proot-aarch64.zip'))")"
+            curl -fsSL --retry 3 "$LATEST_URL" -o "$PROOT_ZIP"
+          fi
+          unzip -qo "$PROOT_ZIP" -d "$TMPD/out"
+          cp "$TMPD/out/proot" "$JNILIBS/libproot.so"
+          cp "$TMPD/out/loader" "$JNILIBS/libproot_loader.so"
+          chmod 0755 "$JNILIBS/libproot.so" "$JNILIBS/libproot_loader.so"
+          ls -lh "$JNILIBS"
+          rm -rf "$TMPD"
+
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:

@@ -25,8 +25,10 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 
 /**
  * Foreground Service managing the rootless Ubuntu 24.04 ARM64 PRoot session.
@@ -63,13 +65,32 @@ class UbuntuSessionService : Service() {
 
     private val prefixDir: File get() = File(filesDir, ".forgedroid")
     private val rootfsDir: File get() = File(prefixDir, "rootfs/ubuntu-arm64")
-    private val prootBin: File get() = File(prefixDir, "bin/proot")
+    private val downloadedProotBin: File get() = File(prefixDir, "bin/proot")
+    private val downloadedLoaderBin: File get() = File(prefixDir, "bin/loader")
+    private val bundledProotBin: File get() = File(applicationInfo.nativeLibraryDir, "libproot.so")
+    private val bundledLoaderBin: File get() = File(applicationInfo.nativeLibraryDir, "libproot_loader.so")
+    private val l2sDir: File get() = File(prefixDir, "l2s")
     private val tmpDir: File get() = File(prefixDir, "tmp")
     private val workspaceDir: File get() = File(filesDir, "workspace")
     private val launcherFile: File get() = File(prefixDir, "bin/ubuntu-shell")
 
-    fun hasProot(): Boolean = prootBin.exists() && prootBin.length() > 100_000L
-    fun hasRootfs(): Boolean = File(rootfsDir, "bin/bash").exists()
+    private fun resolveProotPair(): Pair<File, File>? {
+        if (bundledProotBin.exists() && bundledProotBin.length() > 50_000L &&
+            bundledLoaderBin.exists() && bundledLoaderBin.length() > 1_000L
+        ) {
+            return bundledProotBin to bundledLoaderBin
+        }
+        if (downloadedProotBin.exists() && downloadedProotBin.length() > 50_000L &&
+            downloadedLoaderBin.exists() && downloadedLoaderBin.length() > 1_000L
+        ) {
+            return downloadedProotBin to downloadedLoaderBin
+        }
+        return null
+    }
+
+    fun hasProot(): Boolean = resolveProotPair() != null
+    fun hasRootfs(): Boolean =
+        File(rootfsDir, "bin/bash").exists() || File(rootfsDir, "usr/bin/bash").exists()
 
     override fun onBind(intent: Intent?): IBinder = binder
 
@@ -140,11 +161,16 @@ class UbuntuSessionService : Service() {
                 val pb = ProcessBuilder(cmd)
                     .directory(workspaceDir)
                     .redirectErrorStream(true)
+                val prootPair = resolveProotPair()
                 val env = pb.environment()
                 env["HOME"] = if (useUbuntu) "/root" else filesDir.absolutePath
                 env["PREFIX"] = prefixDir.absolutePath
                 env["PROOT_TMP_DIR"] = tmpDir.absolutePath
+                env["PROOT_L2S_DIR"] = l2sDir.absolutePath
                 env["PROOT_NO_SECCOMP"] = "1"
+                if (prootPair != null) {
+                    env["PROOT_LOADER"] = prootPair.second.absolutePath
+                }
                 env["TERM"] = "xterm-256color"
                 env["COLORTERM"] = "truecolor"
                 env["LANG"] = "C.UTF-8"
@@ -153,7 +179,9 @@ class UbuntuSessionService : Service() {
                 process = proc
                 stdinWriter = OutputStreamWriter(proc.outputStream)
 
-                if (!useUbuntu) {
+                if (useUbuntu) {
+                    writeCommand("echo \"[ok] $(grep -m1 PRETTY_NAME /etc/os-release 2>/dev/null | cut -d= -f2 | tr -d '\"') ($(uname -m)) ready.\"\n")
+                } else {
                     writeCommand("echo \"Arch: $(uname -m) | Dir: $(pwd)\"\n")
                 }
 
@@ -193,12 +221,18 @@ class UbuntuSessionService : Service() {
     }
 
     private fun writeUbuntuLauncherScript() {
+        val (prootFile, loaderFile) = resolveProotPair()
+            ?: error("PRoot binary not available yet")
         launcherFile.parentFile?.mkdirs()
+        tmpDir.mkdirs()
+        l2sDir.mkdirs()
         val script = """
             #!/system/bin/sh
             export PROOT_TMP_DIR="${tmpDir.absolutePath}"
+            export PROOT_LOADER="${loaderFile.absolutePath}"
+            export PROOT_L2S_DIR="${l2sDir.absolutePath}"
             export PROOT_NO_SECCOMP=1
-            exec "${prootBin.absolutePath}" \
+            exec "${prootFile.absolutePath}" \
               --link2symlink \
               -0 \
               -r "${rootfsDir.absolutePath}" \
@@ -253,41 +287,48 @@ class UbuntuSessionService : Service() {
                 prefixDir.mkdirs()
                 rootfsDir.mkdirs()
                 tmpDir.mkdirs()
+                l2sDir.mkdirs()
                 workspaceDir.mkdirs()
-                prootBin.parentFile?.mkdirs()
+                downloadedProotBin.parentFile?.mkdirs()
 
-                if (!hasProot()) {
-                    appendLog("[1/3] Downloading prebuilt proot-aarch64 static binary...")
-                    downloadFile(
-                        url = "https://github.com/proot-me/proot/releases/download/v5.4.0/proot-v5.4.0-aarch64-static",
-                        dest = prootBin,
-                        label = "proot-aarch64"
-                    )
-                    prootBin.setExecutable(true, false)
-                    runCatching { Os.chmod(prootBin.absolutePath, 493) } // 0755
-                    appendLog("[ok] proot-aarch64 saved (${prootBin.length() / 1024} KB)")
+                val existingProot = resolveProotPair()
+                if (existingProot != null) {
+                    val srcLabel = if (existingProot.first == bundledProotBin) {
+                        "bundled APK jniLibs"
+                    } else {
+                        "local cache"
+                    }
+                    appendLog("[1/3] [ok] Android PRoot ready ($srcLabel, arm64-v8a)")
                 } else {
-                    appendLog("[ok] proot-aarch64 already present")
+                    appendLog("[1/3] Downloading prebuilt Android PRoot (arm64-v8a)...")
+                    val prootZip = File(tmpDir, "proot-aarch64.zip")
+                    downloadProotZip(prootZip)
+                    extractProotZip(prootZip, downloadedProotBin.parentFile!!)
+                    prootZip.delete()
+                    downloadedProotBin.setExecutable(true, false)
+                    downloadedLoaderBin.setExecutable(true, false)
+                    runCatching { Os.chmod(downloadedProotBin.absolutePath, 493) } // 0755
+                    runCatching { Os.chmod(downloadedLoaderBin.absolutePath, 493) } // 0755
+                    appendLog("[ok] PRoot ready (${downloadedProotBin.length() / 1024} KB + loader)")
                 }
 
                 if (!hasRootfs()) {
                     val tarGz = File(tmpDir, "ubuntu-base-arm64.tar.gz")
-                    appendLog("[2/3] Downloading Ubuntu Base 24.04.2 ARM64 (~29 MB)...")
-                    downloadFile(
-                        url = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz",
-                        dest = tarGz,
-                        label = "ubuntu-arm64"
-                    )
+                    appendLog("[2/3] Resolving latest Ubuntu Base 24.04 ARM64 tarball (~29 MB)...")
+                    val ubuntuUrl = downloadLatestUbuntuBaseArm64(tarGz)
+                    appendLog("[ok] Downloaded ${ubuntuUrl.substringAfterLast('/')}")
                     appendLog("[3/3] Extracting Ubuntu ARM64 rootfs (pure Kotlin extractor)...")
                     val count = extractTarGz(tarGz, rootfsDir)
                     tarGz.delete()
 
-                    // Basic DNS & directories
+                    // Basic DNS, hosts & directories
                     File(rootfsDir, "etc").mkdirs()
                     File(rootfsDir, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
                     File(rootfsDir, "etc/hosts").writeText("127.0.0.1 localhost\n")
                     File(rootfsDir, "root/.local/bin").mkdirs()
                     File(rootfsDir, "workspace").mkdirs()
+                    File(rootfsDir, "tmp").mkdirs()
+                    runCatching { Os.chmod(File(rootfsDir, "tmp").absolutePath, 1023) } // 01777
                     appendLog("[ok] Extracted $count entries into Ubuntu ARM64 rootfs!")
                 } else {
                     appendLog("[ok] Ubuntu ARM64 rootfs already extracted")
@@ -331,6 +372,110 @@ class UbuntuSessionService : Service() {
         syncBundledScriptsToRootfs()
         val cleanArgs = if (args.isNotBlank()) " $args" else ""
         writeCommand("bash /root/scripts/$scriptName$cleanArgs\n")
+    }
+
+    private fun downloadProotZip(dest: File) {
+        val candidates = mutableListOf(
+            "https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
+        )
+        runCatching {
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/ahmed-alnassif/proot/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val body = resp.body?.string().orEmpty()
+                    val assets = JSONObject(body).optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val item = assets.getJSONObject(i)
+                            if (item.optString("name") == "proot-aarch64.zip") {
+                                val url = item.optString("browser_download_url")
+                                if (url.isNotBlank() && !candidates.contains(url)) {
+                                    candidates.add(url)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var lastError: Throwable? = null
+        for (url in candidates) {
+            try {
+                downloadFile(url = url, dest = dest, label = "proot-aarch64")
+                return
+            } catch (err: Throwable) {
+                lastError = err
+                appendLog("  [retry] $url failed: ${err.message}")
+            }
+        }
+        throw (lastError ?: IllegalStateException("Could not download proot-aarch64.zip"))
+    }
+
+    private fun extractProotZip(zipFile: File, binDir: File) {
+        binDir.mkdirs()
+        var foundProot = false
+        var foundLoader = false
+        ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                val baseName = File(entry.name).name
+                if (!entry.isDirectory && (baseName == "proot" || baseName == "loader")) {
+                    val out = File(binDir, baseName)
+                    if (out.exists()) out.delete()
+                    FileOutputStream(out).use { fos -> zis.copyTo(fos) }
+                    if (baseName == "proot") foundProot = true
+                    if (baseName == "loader") foundLoader = true
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        if (!foundProot || !foundLoader) {
+            error("proot-aarch64.zip missing expected proot/loader binaries")
+        }
+    }
+
+    private fun downloadLatestUbuntuBaseArm64(dest: File): String {
+        val baseDir = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
+        val candidates = mutableListOf<String>()
+        runCatching {
+            val req = Request.Builder().url("$baseDir/SHA256SUMS").build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val text = resp.body?.string().orEmpty()
+                    val regex = Regex("""ubuntu-base-24\.04\.(\d+)-base-arm64\.tar\.gz""")
+                    val versions = regex.findAll(text)
+                        .map { it.value to it.groupValues[1].toInt() }
+                        .distinctBy { it.first }
+                        .sortedByDescending { it.second }
+                        .map { "$baseDir/${it.first}" }
+                        .toList()
+                    candidates.addAll(versions)
+                }
+            }
+        }
+        listOf(
+            "$baseDir/ubuntu-base-24.04.5-base-arm64.tar.gz",
+            "$baseDir/ubuntu-base-24.04.4-base-arm64.tar.gz",
+            "$baseDir/ubuntu-base-24.04.3-base-arm64.tar.gz"
+        ).forEach { fallback ->
+            if (!candidates.contains(fallback)) candidates.add(fallback)
+        }
+        var lastError: Throwable? = null
+        for (url in candidates) {
+            try {
+                appendLog("  [try] ${url.substringAfterLast('/')}")
+                downloadFile(url = url, dest = dest, label = "ubuntu-arm64")
+                return url
+            } catch (err: Throwable) {
+                lastError = err
+                appendLog("  [retry] ${err.message}")
+            }
+        }
+        throw (lastError ?: IllegalStateException("Could not download Ubuntu Base 24.04 ARM64"))
     }
 
     private fun downloadFile(url: String, dest: File, label: String) {
@@ -404,7 +549,8 @@ class UbuntuSessionService : Service() {
                 }
 
                 val outFile = File(targetDir, entryPath)
-                if (!outFile.canonicalPath.startsWith(targetCanonical)) {
+                val outCanonical = outFile.canonicalPath
+                if (outCanonical != targetCanonical && !outCanonical.startsWith("$targetCanonical/")) {
                     skipFully(input, size)
                     skipPadding(input, size)
                     continue

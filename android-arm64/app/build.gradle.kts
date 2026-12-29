@@ -15,8 +15,8 @@ android {
         // (compileSdk stays 35 for modern Jetpack Compose & Material 3).
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         // Strictly ARM64 devices — lean APK with zero x86/armeabi bloat
         ndk {
@@ -47,6 +47,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols += listOf("**/libproot.so", "**/libproot_loader.so")
         }
     }
 }

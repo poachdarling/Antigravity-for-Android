@@ -50,7 +50,7 @@ for bin in bash curl git tar unzip python3; do
     echo "  [missing] $bin"
   fi
 done
-echo "[arm64-manifest] Target rootfs URL: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-arm64.tar.gz"
+echo "[arm64-manifest] Target rootfs URL: https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz"
 echo "[arm64-manifest] Host preview already runs Linux; exported Android APK extracts Ubuntu ARM64 PRoot into context.filesDir/rootfs/ubuntu-arm64."
 `,
   },
