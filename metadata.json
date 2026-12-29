@@ -1,0 +1,6 @@
+{
+  "name": "ForgeDroid — ARM64 AI Agent & Ubuntu Terminal",
+  "description": "Full ARM64 Android AI agent cockpit with rootless Ubuntu PRoot terminal, custom OpenAI-compatible BYOK tool calling, prebuilt binary auto-setup for Antigravity CLI, Craft Anything, REA, and Camofox Browser, plus one-click native Kotlin/Compose arm64-v8a project export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

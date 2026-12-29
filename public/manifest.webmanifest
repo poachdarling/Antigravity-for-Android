@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "ForgeDroid — ARM64 AI Agent & Terminal",
+  "short_name": "ForgeDroid",
+  "description": "Full ARM64 Android AI agent cockpit with Ubuntu PRoot terminal, custom OpenAI-compatible BYOK tool calling, and prebuilt binary auto-setup.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090B0E",
+  "theme_color": "#090B0E",
+  "categories": ["developer", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

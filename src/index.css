@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #090B0E;
+  --surface-sunken: #0D1015;
+  --surface: #12161D;
+  --surface-elevated: #171C25;
+  --border: #232A36;
+  --border-strong: #323C4D;
+  --text-primary: #F2F4F8;
+  --text-secondary: #98A2B3;
+  --text-muted: #667085;
+  --accent-amber: #F59E0B;
+  --accent-amber-soft: #F59E0B1A;
+  --accent-cyan: #22D3EE;
+  --accent-cyan-soft: #22D3EE1A;
+  --status-ok: #10B981;
+  --status-err: #EF4444;
+  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--background);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    letter-spacing: 0.01em;
+    overscroll-behavior: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle obsidian scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #232A36 transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: #232A36;
+  border-radius: 3px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #323C4D;
+}
+
+/* Safe area padding for Android edge-to-edge */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+/* Hide horizontal scrollbar on touch extra-keys row */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* xterm.js full-screen TUI sizing */
+.xterm {
+  height: 100%;
+  width: 100%;
+  padding: 2px;
+}
+.xterm-viewport {
+  background-color: #090B0E !important;
+}
+
